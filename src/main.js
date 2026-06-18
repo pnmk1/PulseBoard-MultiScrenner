@@ -32,6 +32,7 @@ const els = {
   groupFilters: $("groupFilters"),
   coinList: $("coinList"),
   densityDepthSelect: $("densityDepthSelect"),
+  refreshDensitiesBtn: $("refreshDensitiesBtn"),
   densityMap: $("densityMap"),
   addAlertBtn: $("addAlertBtn"),
   alertList: $("alertList"),
@@ -80,6 +81,15 @@ const els = {
   exportSettingsBtn: $("exportSettingsBtn"),
   importSettingsBtn: $("importSettingsBtn"),
   importSettingsInput: $("importSettingsInput"),
+  chartDialog: $("chartDialog"),
+  closeChartDialogBtn: $("closeChartDialogBtn"),
+  fullChartTitle: $("fullChartTitle"),
+  fullChartMeta: $("fullChartMeta"),
+  fullChartMetrics: $("fullChartMetrics"),
+  fullChartCanvas: $("fullChartCanvas"),
+  fullChartWatermark: $("fullChartWatermark"),
+  fullChartTerminalBtn: $("fullChartTerminalBtn"),
+  fullChartFocusBtn: $("fullChartFocusBtn"),
   toastHost: $("toastHost"),
 };
 
@@ -266,6 +276,7 @@ const state = {
     redo: [],
   },
   chartViews: new Map(),
+  fullscreen: null,
   server: {
     baseUrl: "",
     online: false,
@@ -1718,6 +1729,7 @@ function renderBoard() {
             <div class="chart-actions">
               <button data-action="alert" title="Алерт" type="button">A</button>
               <button data-action="terminal" title="Открыть в терминале" type="button">↗</button>
+              <button data-action="fullscreen" title="На весь экран" type="button">⛶</button>
               <button data-action="group" title="Цветовая группа" type="button">●</button>
               <button data-action="hide" title="Скрыть" type="button">×</button>
               <button data-action="focus" title="Фокус" type="button">⤢</button>
@@ -1733,6 +1745,41 @@ function renderBoard() {
     .join("");
 
   drawVisibleCanvases();
+  renderFullscreenChart();
+}
+
+function openFullscreenChart(base, exchangeId, timeframe = state.settings.timeframe) {
+  const row = rowForChart(base, exchangeId);
+  if (!row) {
+    toast("График не найден", "warn");
+    return;
+  }
+  state.fullscreen = { base, exchangeId, timeframe };
+  els.chartDialog.showModal();
+  renderFullscreenChart();
+}
+
+function rowForChart(base, exchangeId) {
+  return (
+    state.boardRows.find((row) => row.base === base && row.exchangeId === exchangeId) ||
+    state.rows.find((row) => row.base === base && row.exchangeId === exchangeId) ||
+    (state.allByBase.get(base) || []).find((row) => row.exchangeId === exchangeId)
+  );
+}
+
+function renderFullscreenChart() {
+  if (!state.fullscreen || !els.chartDialog?.open) return;
+  const row = rowForChart(state.fullscreen.base, state.fullscreen.exchangeId);
+  if (!row) return;
+  const timeframe = state.fullscreen.timeframe || state.settings.timeframe;
+  const exchange = byId(row.exchangeId);
+  const candles = state.klineCache.get(klineKey(row, timeframe))?.candles || [];
+  const densities = state.densityCache.get(densityKey(row))?.densities || [];
+  els.fullChartTitle.textContent = `${row.base} ${exchange.shortName}`;
+  els.fullChartMeta.textContent = `${timeframe} · ${fmtPrice(row.price)} · ${fmtCompact(row.volume24h)} 24h`;
+  els.fullChartMetrics.innerHTML = renderMetrics(row);
+  els.fullChartWatermark.textContent = row.base;
+  drawChart(els.fullChartCanvas, row, candles, densities);
 }
 
 function effectiveGrid(itemCount) {
@@ -1790,6 +1837,7 @@ function patchVisibleBoard() {
     const densities = state.densityCache.get(densityKey(row))?.densities || [];
     if (canvas) drawChart(canvas, row, candles, densities);
   }
+  renderFullscreenChart();
 }
 
 function updateCandleCountdowns() {
@@ -2412,17 +2460,18 @@ function updateRowIndicatorsFromCache({ resort = true } = {}) {
   if (resort) applyFiltersAndSort({ keepPage: true });
 }
 
-async function hydrateDensities(rows) {
+async function hydrateDensities(rows, { force = false } = {}) {
   const candidates = rows.slice(0, 18);
-  await Promise.allSettled(candidates.map((row) => hydrateDensity(row)));
+  await Promise.allSettled(candidates.map((row) => hydrateDensity(row, { force })));
   renderDensityMap();
   drawVisibleCanvases();
+  renderFullscreenChart();
 }
 
-async function hydrateDensity(row) {
+async function hydrateDensity(row, { force = false } = {}) {
   const key = densityKey(row);
   const cached = state.densityCache.get(key);
-  if (cached && Date.now() - cached.fetchedAt < DENSITY_REFRESH_MS) return;
+  if (!force && cached && Date.now() - cached.fetchedAt < DENSITY_REFRESH_MS) return;
   try {
     const levels = state.usingDemo ? buildDemoOrderbook(row) : await loadOrderbook(row);
     const densities = computeDensities(row, levels);
@@ -2488,7 +2537,55 @@ function computeDensities(row, levels) {
       });
     }
   }
-  return output.sort((a, b) => b.notional - a.notional).slice(0, 20);
+  const strict = output.sort((a, b) => b.notional - a.notional);
+  if (strict.length >= 8) return strict.slice(0, 24);
+
+  const fallback = densityFallback(row, levels, thresholds, depth);
+  const seen = new Set(strict.map((density) => `${density.side}:${density.price}`));
+  for (const density of fallback) {
+    const key = `${density.side}:${density.price}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    strict.push(density);
+    if (strict.length >= 24) break;
+  }
+  return strict.sort((a, b) => b.notional - a.notional).slice(0, 24);
+}
+
+function densityFallback(row, levels, thresholds, depth) {
+  const fallbackMin = Math.max(5_000, Math.min(thresholds.small * 0.12, row.volume24h * 0.00008));
+  const output = [];
+  for (const side of ["bids", "asks"]) {
+    const sideName = side === "bids" ? "bid" : "ask";
+    const bucketMap = new Map();
+    for (const [price, qty, notional] of levels[side] || []) {
+      if (!Number.isFinite(price) || !Number.isFinite(notional) || notional <= 0) continue;
+      const distancePct = row.price > 0 ? ((price - row.price) / row.price) * 100 : 0;
+      if (Math.abs(distancePct) > depth || notional < fallbackMin) continue;
+      const bucketSize = Math.max(row.price * 0.0008, Math.abs(price) * 0.0008);
+      const bucket = Math.round(price / bucketSize) * bucketSize;
+      const existing = bucketMap.get(bucket) || { price, qty: 0, notional: 0, distancePct, side: sideName };
+      existing.qty += qty;
+      existing.notional += notional;
+      existing.price = existing.notional > notional ? existing.price : price;
+      existing.distancePct = row.price > 0 ? ((existing.price - row.price) / row.price) * 100 : distancePct;
+      bucketMap.set(bucket, existing);
+    }
+    for (const item of bucketMap.values()) {
+      const size = item.notional >= thresholds.large ? "large" : item.notional >= thresholds.medium ? "medium" : "small";
+      output.push({
+        side: item.side,
+        price: item.price,
+        qty: item.qty,
+        notional: item.notional,
+        distancePct: item.distancePct,
+        size,
+        round: isRoundPrice(item.price),
+        fallback: true,
+      });
+    }
+  }
+  return output.sort((a, b) => b.notional - a.notional).slice(0, 24);
 }
 
 function brpFor(row) {
@@ -3344,6 +3441,10 @@ function bindEvents() {
     if (!row) return;
     openFocus(row.dataset.base, row.dataset.exchangeId);
   });
+  els.refreshDensitiesBtn.addEventListener("click", () => {
+    hydrateDensities(state.boardRows, { force: true });
+    toast("Плотности обновляются", "warn");
+  });
 
   els.addAlertBtn.addEventListener("click", () => {
     const row = state.boardRows[0] || state.visibleRows[0];
@@ -3439,6 +3540,19 @@ function bindEvents() {
   els.exportSettingsBtn.addEventListener("click", exportSettings);
   els.importSettingsBtn.addEventListener("click", () => els.importSettingsInput.click());
   els.importSettingsInput.addEventListener("change", () => importSettingsFile(els.importSettingsInput.files?.[0]));
+  els.closeChartDialogBtn.addEventListener("click", () => els.chartDialog.close());
+  els.fullChartTerminalBtn.addEventListener("click", () => {
+    if (state.fullscreen) openTerminal(state.fullscreen.base, state.fullscreen.exchangeId);
+  });
+  els.fullChartFocusBtn.addEventListener("click", () => {
+    if (!state.fullscreen) return;
+    const target = { ...state.fullscreen };
+    els.chartDialog.close();
+    openFocus(target.base, target.exchangeId);
+  });
+  els.chartDialog.addEventListener("close", () => {
+    state.fullscreen = null;
+  });
   els.clearHiddenBtn.addEventListener("click", () => {
     state.settings.hidden = {};
     saveSettings();
@@ -3536,6 +3650,7 @@ function handleBoardClick(event) {
   const exchangeId = card.dataset.exchangeId;
 
   if (button.dataset.action === "focus") openFocus(base, exchangeId);
+  if (button.dataset.action === "fullscreen") openFullscreenChart(base, exchangeId, card.dataset.timeframe || state.settings.timeframe);
   if (button.dataset.action === "terminal") openTerminal(base, exchangeId);
   if (button.dataset.action === "group") cycleGroup(base);
   if (button.dataset.action === "hide") {

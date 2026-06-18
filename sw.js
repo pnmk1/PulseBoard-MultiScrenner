@@ -1,11 +1,11 @@
-const CACHE_NAME = "pulseboard-v20";
+const CACHE_NAME = "pulseboard-v21";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./assets/icon.svg",
-  "./src/styles.css?v=20",
-  "./src/main.js?v=20"
+  "./src/styles.css?v=21",
+  "./src/main.js?v=21"
 ];
 
 self.addEventListener("install", (event) => {

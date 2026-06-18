@@ -8,9 +8,9 @@ The project is an independent implementation inspired by public descriptions of 
 
 - Multi-exchange market scanner: Binance Spot/Futures, Bybit Spot/Futures, OKX Spot/Futures.
 - Unified coin list with exchange priority, deduplication, volume filters, hidden coins, and color groups.
-- Chart board with pagination, focus mode, live candle updates, log scale, and up to 7x7 desktop layouts.
+- Chart board with pagination, fullscreen chart view, focus mode, live candle updates, log scale, and up to 7x7 desktop layouts.
 - Sorting by 24h/7d change and range, volume, trades, NATR, volume/trade spikes, BTC correlation, and funding.
-- Order-book density map for visible markets using public order-book data.
+- Order-book density map for visible markets using public order-book data, with fallback clustering when strict BRP thresholds are too high.
 - Drawing tools: alert line, trend line, ray, rectangle, Fibonacci, pencil, magnet mode, undo/redo/delete.
 - Local price alerts plus optional backend alerts with Telegram notifications.
 - Events panel for listings, funding, and 1m/5m impulse alerts.

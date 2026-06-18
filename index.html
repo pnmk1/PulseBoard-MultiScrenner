@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#10110f" />
     <title>PulseBoard Screener</title>
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="stylesheet" href="./src/styles.css?v=20" />
+    <link rel="stylesheet" href="./src/styles.css?v=21" />
   </head>
   <body>
     <main class="app-shell" data-mode="screener">
@@ -142,12 +142,15 @@
           <section class="side-section" data-panel="densities">
             <div class="side-head">
               <strong>Карта плотностей</strong>
-              <select id="densityDepthSelect" aria-label="Глубина плотностей">
-                <option value="1">1%</option>
-                <option value="3">3%</option>
-                <option value="5" selected>5%</option>
-                <option value="10">10%</option>
-              </select>
+              <div class="inline-actions">
+                <button id="refreshDensitiesBtn" title="Обновить плотности" type="button">↻</button>
+                <select id="densityDepthSelect" aria-label="Глубина плотностей">
+                  <option value="1">1%</option>
+                  <option value="3">3%</option>
+                  <option value="5" selected>5%</option>
+                  <option value="10">10%</option>
+                </select>
+              </div>
             </div>
             <div class="density-scale">
               <span>sell</span>
@@ -280,8 +283,27 @@
       </div>
     </dialog>
 
+    <dialog id="chartDialog" class="chart-dialog">
+      <header>
+        <div>
+          <strong id="fullChartTitle">График</strong>
+          <span id="fullChartMeta">--</span>
+        </div>
+        <div class="dialog-actions">
+          <button id="fullChartTerminalBtn" title="Открыть в терминале" type="button">↗</button>
+          <button id="fullChartFocusBtn" title="Открыть в Фокусе" type="button">F</button>
+          <button id="closeChartDialogBtn" title="Закрыть" type="button">×</button>
+        </div>
+      </header>
+      <div id="fullChartMetrics" class="indicator-row full-chart-metrics"></div>
+      <div class="full-chart-canvas-wrap">
+        <canvas id="fullChartCanvas"></canvas>
+        <div id="fullChartWatermark" class="watermark">--</div>
+      </div>
+    </dialog>
+
     <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-    <script src="./src/main.js?v=20" type="module"></script>
+    <script src="./src/main.js?v=21" type="module"></script>
   </body>
 </html>
