@@ -34,9 +34,19 @@ load_local_env()
 
 HOST = os.environ.get("PULSEBOARD_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PULSEBOARD_PORT", "8090"))
+ALLOWED_ORIGINS = {
+    origin.strip()
+    for origin in os.environ.get(
+        "PULSEBOARD_ALLOWED_ORIGINS",
+        "http://127.0.0.1:8080,http://localhost:8080,http://127.0.0.1:8090,http://localhost:8090",
+    ).split(",")
+    if origin.strip()
+}
+ALLOW_PUBLIC = os.environ.get("PULSEBOARD_ALLOW_PUBLIC", "").lower() in {"1", "true", "yes"}
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 SYMBOL_RE = re.compile(r"^[A-Z0-9_.:-]{1,80}$")
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 class AlertStore:
@@ -162,18 +172,33 @@ class PulseHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    def is_origin_allowed(self) -> bool:
+        origin = self.headers.get("Origin", "")
+        return not origin or origin in ALLOWED_ORIGINS
+
     def end_headers(self) -> None:
+        origin = self.headers.get("Origin", "")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if origin and origin in ALLOWED_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
         super().end_headers()
 
     def do_OPTIONS(self) -> None:
+        if not self.is_origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN, "Origin is not allowed")
+            return
         self.send_response(HTTPStatus.NO_CONTENT)
         self.end_headers()
 
     def do_GET(self) -> None:
+        if not self.is_origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN, "Origin is not allowed")
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == "/api/health":
             self.send_json(api_health())
@@ -184,6 +209,9 @@ class PulseHandler(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self) -> None:
+        if not self.is_origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN, "Origin is not allowed")
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             if parsed.path == "/api/server-alerts":
@@ -205,6 +233,9 @@ class PulseHandler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.BAD_REQUEST, str(exc))
 
     def do_DELETE(self) -> None:
+        if not self.is_origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN, "Origin is not allowed")
+            return
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path.startswith("/api/server-alerts/"):
             alert_id = urllib.parse.unquote(parsed.path.rsplit("/", 1)[-1])
@@ -310,6 +341,11 @@ def send_telegram(text: str) -> tuple[bool, str]:
 
 
 def main() -> None:
+    if HOST not in LOCAL_HOSTS and not ALLOW_PUBLIC:
+        raise SystemExit(
+            "Refusing to listen on a non-local host. "
+            "Keep PULSEBOARD_HOST=127.0.0.1 for local use, or set PULSEBOARD_ALLOW_PUBLIC=1 only behind a trusted proxy/VPN."
+        )
     DATA_DIR.mkdir(exist_ok=True)
     threading.Thread(target=alert_worker, daemon=True).start()
     httpd = ThreadingHTTPServer((HOST, PORT), PulseHandler)

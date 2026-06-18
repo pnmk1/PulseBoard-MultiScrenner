@@ -68,6 +68,15 @@ py server.py
 
 This is a working prototype focused on personal research and workflow exploration. It is not a trading bot and does not place real orders.
 
+## Security Notes
+
+- Keep `.env` private. Real Telegram tokens and chat IDs must never be committed.
+- The backend is local-first and listens on `127.0.0.1` by default.
+- CORS is restricted to local development origins by default via `PULSEBOARD_ALLOWED_ORIGINS`.
+- The server refuses non-local hosts unless `PULSEBOARD_ALLOW_PUBLIC=1` is set explicitly.
+- Do not expose `server.py` directly to the public internet. If remote access is needed, put it behind a trusted VPN/reverse proxy and add real authentication first.
+- The frontend uses public market APIs only; private exchange keys are not used.
+
 Known limitations:
 
 - Some exchanges can temporarily fail from the browser because of CORS, geo restrictions, or public API rate limits.
