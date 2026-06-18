@@ -1,0 +1,25 @@
+# Python/runtime
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment
+.env
+.env.*
+!.env.example
+
+# Runtime state
+data/*
+!data/.gitkeep
+
+# Editor/OS noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local logs and exports
+*.log
+*.tmp
+pulseboard-settings-*.json

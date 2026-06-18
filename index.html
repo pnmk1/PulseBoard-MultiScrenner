@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#10110f" />
+    <title>PulseBoard Screener</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./src/styles.css?v=20" />
+  </head>
+  <body>
+    <main class="app-shell" data-mode="screener">
+      <header class="topbar">
+        <div class="brand" aria-label="PulseBoard">
+          <span class="brand-mark"></span>
+          <div>
+            <h1>PulseBoard</h1>
+            <p>мультибиржевая доска для скальпинга</p>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="segmented" aria-label="Режим">
+            <button class="is-active" data-mode-btn="screener" type="button">Доска</button>
+            <button data-mode-btn="focus" type="button">Фокус</button>
+            <button data-mode-btn="group" type="button">Группа</button>
+          </div>
+
+          <label class="control compact">
+            <span>ТФ</span>
+            <select id="timeframeSelect">
+              <option value="1m">1m</option>
+              <option value="3m">3m</option>
+              <option value="5m" selected>5m</option>
+              <option value="15m">15m</option>
+              <option value="1h">1h</option>
+              <option value="4h">4h</option>
+            </select>
+          </label>
+
+          <label class="control">
+            <span>Объем</span>
+            <select id="volumeFilterSelect">
+              <option value="0">0</option>
+              <option value="5000000">5M</option>
+              <option value="10000000">10M</option>
+              <option value="30000000" selected>30M</option>
+              <option value="50000000">50M</option>
+              <option value="100000000">100M</option>
+              <option value="300000000">300M</option>
+            </select>
+          </label>
+
+          <label class="control">
+            <span>Сортировка</span>
+            <select id="sortSelect">
+              <option value="change24h">Изм 24h</option>
+              <option value="change7d">Изм 7d</option>
+              <option value="range24h">Ренж 24h</option>
+              <option value="range7d">Ренж 7d</option>
+              <option value="volume24h">Объем 24h</option>
+              <option value="trades24h">Сделки 24h</option>
+              <option value="natr">NATR</option>
+              <option value="volumeSpike5m">Об* 5m/14</option>
+              <option value="volumeSpike1h">Об* 1h/24</option>
+              <option value="tradesSpike5m">Сдл* 5m/14</option>
+              <option value="tradesSpike1h">Сдл* 1h/24</option>
+              <option value="correlationBtc">Крлц BTC</option>
+              <option value="fundingRate">Фандинг</option>
+            </select>
+          </label>
+
+          <div class="grid-stepper" aria-label="Сетка">
+            <button id="gridMinusBtn" title="Меньше графиков" type="button">-</button>
+            <strong id="gridLabel">4x3</strong>
+            <button id="gridPlusBtn" title="Больше графиков" type="button">+</button>
+          </div>
+
+          <div class="pager">
+            <button id="prevPageBtn" title="Назад" type="button">‹</button>
+            <strong id="pageLabel">1/1</strong>
+            <button id="nextPageBtn" title="Вперед" type="button">›</button>
+          </div>
+
+          <div id="drawingToolbar" class="drawing-toolbar" aria-label="Рисовашки">
+            <button class="is-active" data-drawing-tool="cursor" title="Курсор" type="button">↖</button>
+            <button data-drawing-tool="alert" title="Алерт: Shift+A" type="button">A</button>
+            <button data-drawing-tool="trend" title="Трендовая: Shift+S" type="button">S</button>
+            <button data-drawing-tool="ray" title="Луч: Shift+D" type="button">D</button>
+            <button data-drawing-tool="rect" title="Прямоугольник" type="button">▭</button>
+            <button data-drawing-tool="fib" title="Фиба" type="button">F</button>
+            <button data-drawing-tool="pencil" title="Карандаш" type="button">✎</button>
+            <button id="toggleDrawingsBtn" title="Скрыть рисовашки" type="button">◉</button>
+          </div>
+
+          <button id="refreshBtn" class="icon-btn primary" title="Обновить рынок" type="button">↻</button>
+          <button id="searchBtn" class="icon-btn" title="Поиск" type="button">⌕</button>
+          <button id="settingsBtn" class="icon-btn" title="Настройки" type="button">⚙</button>
+          <button id="toggleRightPanelBtn" class="icon-btn" title="Правая панель" type="button">▣</button>
+        </div>
+      </header>
+
+      <section class="market-strip" aria-label="Биржи">
+        <div id="exchangeToggles" class="exchange-toggles"></div>
+        <div class="status-pill">
+          <span id="connectionDot" class="dot warn"></span>
+          <strong id="statusText">инициализация</strong>
+          <span id="marketClock">--:--:--</span>
+        </div>
+        <div id="fundingPill" class="funding-pill" title="Фандинги">
+          <span>фандинг</span>
+          <strong id="fundingClock">--</strong>
+        </div>
+        <div class="freeze-pill" id="freezePill" hidden>
+          сортировка на паузе <strong id="freezeCountdown">3</strong>
+        </div>
+      </section>
+
+      <section class="content-grid">
+        <section class="board-zone">
+          <div id="chartBoard" class="chart-board" aria-live="polite"></div>
+        </section>
+
+        <aside id="rightPanel" class="right-panel">
+          <div class="tabs">
+            <button class="is-active" data-tab="coins" type="button">Монеты</button>
+            <button data-tab="densities" type="button">Плотности</button>
+            <button data-tab="alerts" type="button">Алерты</button>
+            <button data-tab="events" type="button">События</button>
+            <button data-tab="inactive" type="button">Скрытые</button>
+          </div>
+
+          <section class="side-section is-active" data-panel="coins">
+            <div class="side-head">
+              <strong id="coinCount">0 монет</strong>
+              <button id="manualSortBtn" type="button">ручн.</button>
+            </div>
+            <div id="groupFilters" class="group-filters"></div>
+            <div id="coinList" class="coin-list"></div>
+          </section>
+
+          <section class="side-section" data-panel="densities">
+            <div class="side-head">
+              <strong>Карта плотностей</strong>
+              <select id="densityDepthSelect" aria-label="Глубина плотностей">
+                <option value="1">1%</option>
+                <option value="3">3%</option>
+                <option value="5" selected>5%</option>
+                <option value="10">10%</option>
+              </select>
+            </div>
+            <div class="density-scale">
+              <span>sell</span>
+              <i></i>
+              <span>spread</span>
+              <i></i>
+              <span>buy</span>
+            </div>
+            <div id="densityMap" class="density-map"></div>
+          </section>
+
+          <section class="side-section" data-panel="alerts">
+            <div class="side-head">
+              <strong>Уведомления</strong>
+              <button id="addAlertBtn" type="button">+</button>
+            </div>
+            <div id="serverAlertStatus" class="server-alert-status">серверные алерты: проверка</div>
+            <div id="alertList" class="alert-list"></div>
+          </section>
+
+          <section class="side-section" data-panel="events">
+            <div class="side-head">
+              <strong>События</strong>
+              <button id="clearEventsBtn" type="button">очистить</button>
+            </div>
+            <div id="eventList" class="event-list"></div>
+          </section>
+
+          <section class="side-section" data-panel="inactive">
+            <div class="side-head">
+              <strong>Неактивные</strong>
+              <button id="clearInactiveBtn" type="button">очистить</button>
+            </div>
+            <div id="inactiveList" class="inactive-list"></div>
+          </section>
+        </aside>
+      </section>
+    </main>
+
+    <dialog id="searchDialog" class="search-dialog">
+      <form method="dialog" class="search-box">
+        <input id="searchInput" placeholder="BTC, BTCUSDT, BTС с очепяткой..." autocomplete="off" spellcheck="false" />
+        <button value="close" aria-label="Закрыть" type="submit">×</button>
+      </form>
+      <div id="searchResults" class="search-results"></div>
+    </dialog>
+
+    <dialog id="settingsDialog" class="settings-dialog">
+      <header>
+        <strong>Настройки</strong>
+        <button id="closeSettingsBtn" type="button">×</button>
+      </header>
+      <div class="settings-body">
+        <section>
+          <h2>Рынки</h2>
+          <div id="priorityList" class="priority-list"></div>
+        </section>
+        <section>
+          <h2>Весомые значения</h2>
+          <label><span>Изм 24h, %</span><input id="importantChangeInput" type="number" min="1" max="100" step="1" /></label>
+          <label><span>Ренж 24h, %</span><input id="importantRangeInput" type="number" min="1" max="100" step="1" /></label>
+          <label><span>Объем 24h, USDT</span><input id="importantVolumeInput" type="number" min="1000000" step="1000000" /></label>
+          <label><span>NATR, %</span><input id="importantNatrInput" type="number" min="0.1" max="30" step="0.1" /></label>
+          <label><span>Фандинг, %</span><input id="importantFundingInput" type="number" min="0.01" max="2" step="0.01" /></label>
+        </section>
+        <section>
+          <h2>Плотности</h2>
+          <label><span>БРП вручную</span><input id="manualBrpInput" type="number" min="50000" max="5000000" step="50000" /></label>
+          <label><span>Малые x</span><input id="smallDensityInput" type="number" min="1" max="10" step="0.1" /></label>
+          <label><span>Средние x</span><input id="mediumDensityInput" type="number" min="1" max="15" step="0.1" /></label>
+          <label><span>Большие x</span><input id="largeDensityInput" type="number" min="1" max="30" step="0.1" /></label>
+        </section>
+        <section>
+          <h2>Интерфейс</h2>
+          <label><span>Тема</span><select id="themeSelect"><option value="dark">Dark</option><option value="contrast">Contrast</option><option value="day">Day</option></select></label>
+          <label><span>Водяной знак</span><input id="watermarkOpacityInput" type="range" min="0" max="0.4" step="0.02" /></label>
+          <label class="checkbox-row"><input id="autoRefreshInput" type="checkbox" /> <span>Автообновление</span></label>
+          <label class="checkbox-row"><input id="logScaleInput" type="checkbox" /> <span>Логарифмическая шкала</span></label>
+        </section>
+        <section>
+          <h2>Фокус</h2>
+          <label><span>Сетка</span><select id="focusLayoutSelect"><option value="auto">Авто</option><option value="1x1">1x1</option><option value="1x2">1x2</option><option value="2x2">2x2</option><option value="3x2">3x2</option><option value="4x2">4x2</option></select></label>
+          <label><span>Графиков</span><input id="focusChartCountInput" type="number" min="1" max="6" step="1" /></label>
+          <label class="checkbox-row"><input id="focusCompactInput" type="checkbox" /> <span>Компактные заголовки</span></label>
+        </section>
+        <section>
+          <h2>Сигналы</h2>
+          <label class="checkbox-row"><input id="listingAlertsInput" type="checkbox" /> <span>Алерты листингов</span></label>
+          <label class="checkbox-row"><input id="impulseAlertsInput" type="checkbox" /> <span>Алерты импульсов</span></label>
+          <label><span>Импульс 1m, %</span><input id="impulse1mInput" type="number" min="0.1" max="20" step="0.1" /></label>
+          <label><span>Импульс 5m, %</span><input id="impulse5mInput" type="number" min="0.1" max="40" step="0.1" /></label>
+        </section>
+        <section>
+          <h2>Терминалы</h2>
+          <label><span>Открывать через</span><select id="terminalSelect"><option value="auto">Биржа монеты</option><option value="binance">Binance</option><option value="bybit">Bybit</option><option value="okx">OKX</option></select></label>
+        </section>
+        <section>
+          <h2>Потоки</h2>
+          <div id="streamDiagnostics" class="stream-diagnostics"></div>
+          <div class="cleanup-actions">
+            <button id="reconnectStreamsBtn" type="button">Переподключить</button>
+            <button id="clearStreamStatsBtn" type="button">Сброс счетчиков</button>
+          </div>
+        </section>
+        <section>
+          <h2>Профиль</h2>
+          <div class="cleanup-actions">
+            <button id="exportSettingsBtn" type="button">Экспорт</button>
+            <button id="importSettingsBtn" type="button">Импорт</button>
+          </div>
+          <input id="importSettingsInput" class="hidden-file" type="file" accept="application/json,.json" />
+        </section>
+        <section>
+          <h2>Очистка</h2>
+          <div class="cleanup-actions">
+            <button id="clearDrawingsBtn" type="button">Рисовашки</button>
+            <button id="clearAlertsBtn" type="button">Алерты</button>
+            <button id="clearHiddenBtn" type="button">Скрытые</button>
+            <button id="resetLayoutBtn" type="button">Сетка</button>
+          </div>
+        </section>
+        <section>
+          <h2>Сервер</h2>
+          <div id="serverDiagnostics" class="server-diagnostics"></div>
+          <div class="cleanup-actions">
+            <button id="syncServerAlertsBtn" type="button">Синхр. алерты</button>
+            <button id="testTelegramBtn" type="button">Тест TG</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+    <script src="./src/main.js?v=20" type="module"></script>
+  </body>
+</html>
